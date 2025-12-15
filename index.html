@@ -1,0 +1,1974 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Bayit Budget 🏠</title>
+    
+    <!-- Mobile Web App Settings -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Bayit Budget">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#ffffff">
+    
+    <!-- App Icon (Base64 encoded house icon for standalone usage) -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏠</text></svg>">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 fill=%22white%22/><text x=%2250%22 y=%2250%22 font-size=%2260%22 text-anchor=%22middle%22 dy=%22.35em%22>🏠</text></svg>">
+
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Varela+Round&family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    
+    <!-- Babel -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Firebase SDKs (Compat version for simple HTML usage) -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+
+    <style>
+        body {
+            font-family: 'Varela Round', 'Rubik', sans-serif;
+            background-color: #f0f4f8;
+            color: #4a5568;
+            /* Prevent bounce on mobile */
+            overscroll-behavior-y: none;
+        }
+        .font-hebrew {
+            font-family: 'Rubik', sans-serif;
+        }
+        /* Cute Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e0; 
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #a0aec0; 
+        }
+        
+        .card-hover {
+            transition: all 0.3s ease;
+        }
+        .card-hover:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+        }
+        
+        .blob {
+            position: absolute;
+            filter: blur(40px);
+            z-index: -1;
+            opacity: 0.5;
+            animation: float 10s infinite ease-in-out;
+        }
+        @keyframes float {
+            0% { transform: translate(0px, 0px) scale(1); }
+            33% { transform: translate(30px, -50px) scale(1.1); }
+            66% { transform: translate(-20px, 20px) scale(0.9); }
+            100% { transform: translate(0px, 0px) scale(1); }
+        }
+        .animate-pulse-slow {
+            animation: pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen relative overflow-x-hidden">
+
+    <!-- Background Decoration -->
+    <div class="blob bg-pink-200 w-64 h-64 rounded-full top-0 left-0 mix-blend-multiply"></div>
+    <div class="blob bg-purple-200 w-64 h-64 rounded-full top-0 right-0 mix-blend-multiply animation-delay-2000"></div>
+    <div class="blob bg-blue-200 w-64 h-64 rounded-full bottom-0 left-20 mix-blend-multiply animation-delay-4000"></div>
+
+    <div id="root"></div>
+
+    <script type="text/babel">
+
+        // --- Constants ---
+        const DEFAULT_EXPENSE_CATEGORIES = [
+            { id: 'food', name: 'Food & Dining', icon: 'fa-utensils', color: 'bg-orange-100 text-orange-500' },
+            { id: 'groceries', name: 'Groceries', icon: 'fa-carrot', color: 'bg-green-100 text-green-500' },
+            { id: 'transport', name: 'Transport', icon: 'fa-bus', color: 'bg-blue-100 text-blue-500' },
+            { id: 'bills', name: 'Bills & Utilities', icon: 'fa-bolt', color: 'bg-yellow-100 text-yellow-500' },
+            { id: 'kids', name: 'Kids', icon: 'fa-child', color: 'bg-pink-100 text-pink-500' },
+            { id: 'maaser', name: 'Maaser (Tithe)', icon: 'fa-hand-holding-heart', color: 'bg-teal-100 text-teal-600' },
+            { id: 'savings', name: 'Savings', icon: 'fa-piggy-bank', color: 'bg-pink-100 text-pink-500' },
+            { id: 'entertainment', name: 'Fun', icon: 'fa-gamepad', color: 'bg-purple-100 text-purple-500' },
+            { id: 'other', name: 'Other Expense', icon: 'fa-box', color: 'bg-gray-100 text-gray-500' },
+        ];
+
+        const DEFAULT_INCOME_CATEGORIES = [
+            { id: 'salary', name: 'Salary', icon: 'fa-money-bill-wave', color: 'bg-emerald-100 text-emerald-600' },
+            { id: 'bonus', name: 'Bonus', icon: 'fa-star', color: 'bg-yellow-100 text-yellow-600' },
+            { id: 'gift', name: 'Gift', icon: 'fa-gift', color: 'bg-pink-100 text-pink-600' },
+            { id: 'other_income', name: 'Other Income', icon: 'fa-coins', color: 'bg-blue-100 text-blue-600' },
+        ];
+
+        const ICON_OPTIONS = [
+            'fa-utensils', 'fa-carrot', 'fa-bus', 'fa-bolt', 'fa-child', 'fa-gamepad', 'fa-box',
+            'fa-home', 'fa-shopping-bag', 'fa-medkit', 'fa-graduation-cap', 'fa-plane', 'fa-paw',
+            'fa-dumbbell', 'fa-wifi', 'fa-mobile-alt', 'fa-gas-pump', 'fa-tools', 'fa-tshirt', 'fa-hand-holding-heart', 'fa-piggy-bank'
+        ];
+
+        const COLOR_OPTIONS = [
+            { label: 'Orange', val: 'bg-orange-100 text-orange-500' },
+            { label: 'Green', val: 'bg-green-100 text-green-500' },
+            { label: 'Blue', val: 'bg-blue-100 text-blue-500' },
+            { label: 'Yellow', val: 'bg-yellow-100 text-yellow-600' },
+            { label: 'Pink', val: 'bg-pink-100 text-pink-500' },
+            { label: 'Purple', val: 'bg-purple-100 text-purple-500' },
+            { label: 'Gray', val: 'bg-gray-100 text-gray-500' },
+            { label: 'Red', val: 'bg-red-100 text-red-500' },
+            { label: 'Teal', val: 'bg-teal-100 text-teal-500' },
+            { label: 'Indigo', val: 'bg-indigo-100 text-indigo-500' },
+        ];
+
+        const PAYERS = ['Chaim', 'Shiri', 'Shared'];
+        const FREQUENCIES = [
+            { id: 'monthly', label: 'Monthly' },
+            { id: 'weekly', label: 'Weekly' },
+            { id: 'yearly', label: 'Yearly' }
+        ];
+
+        // --- Services ---
+
+        const StorageService = {
+            getLocal: (key) => JSON.parse(localStorage.getItem(key) || '[]'),
+            setLocal: (key, data) => localStorage.setItem(key, JSON.stringify(data)),
+            
+            getSettings: () => {
+                const defaults = { budgetLimit: 10000, categoryLimits: {}, cloudConfig: null }; 
+                const s = JSON.parse(localStorage.getItem('bayit_settings')) || defaults;
+                if (!s.categoryLimits) s.categoryLimits = {};
+                return s;
+            },
+            saveSettings: (settings) => localStorage.setItem('bayit_settings', JSON.stringify(settings)),
+
+            getCategories: () => {
+                const stored = localStorage.getItem('bayit_categories');
+                if (stored) return JSON.parse(stored);
+                return { expense: DEFAULT_EXPENSE_CATEGORIES, income: DEFAULT_INCOME_CATEGORIES };
+            },
+            saveCategories: (cats) => localStorage.setItem('bayit_categories', JSON.stringify(cats)),
+            
+            getAllData: () => {
+                return {
+                    transactions: JSON.parse(localStorage.getItem('bayit_transactions') || '[]'),
+                    recurring: JSON.parse(localStorage.getItem('bayit_recurring') || '[]'),
+                    goals: JSON.parse(localStorage.getItem('bayit_goals') || '[]'),
+                    settings: JSON.parse(localStorage.getItem('bayit_settings') || '{}'),
+                    categories: JSON.parse(localStorage.getItem('bayit_categories') || 'null')
+                };
+            },
+            
+            restoreData: (data) => {
+                if(data.transactions) localStorage.setItem('bayit_transactions', JSON.stringify(data.transactions));
+                if(data.recurring) localStorage.setItem('bayit_recurring', JSON.stringify(data.recurring));
+                if(data.goals) localStorage.setItem('bayit_goals', JSON.stringify(data.goals));
+                if(data.settings) localStorage.setItem('bayit_settings', JSON.stringify(data.settings));
+                if(data.categories) localStorage.setItem('bayit_categories', JSON.stringify(data.categories));
+            }
+        };
+
+        const RecurringService = {
+            processDueItems: (items) => {
+                const today = new Date();
+                today.setHours(0,0,0,0);
+                let newTransactions = [];
+                
+                const updatedItems = items.map(item => {
+                    let nextDue = new Date(item.nextDueDate);
+                    nextDue.setHours(0,0,0,0);
+                    
+                    while (nextDue <= today) {
+                        const isIncome = item.type === 'income';
+                        const maaserStatus = (isIncome && item.maaserExempt) ? 'exempt' : (isIncome ? 'pending' : undefined);
+
+                        newTransactions.push({
+                            id: Date.now() + Math.random(), 
+                            amount: item.amount,
+                            description: item.description + ' (Recurring)',
+                            category: item.category,
+                            payer: item.payer,
+                            type: item.type,
+                            date: nextDue.toISOString().split('T')[0],
+                            timestamp: nextDue.getTime(),
+                            maaserStatus: maaserStatus 
+                        });
+                        
+                        if (item.frequency === 'monthly') nextDue.setMonth(nextDue.getMonth() + 1);
+                        else if (item.frequency === 'weekly') nextDue.setDate(nextDue.getDate() + 7);
+                        else if (item.frequency === 'yearly') nextDue.setFullYear(nextDue.getFullYear() + 1);
+                    }
+                    
+                    return { ...item, nextDueDate: nextDue.toISOString().split('T')[0] };
+                });
+                
+                return { updatedItems, newTransactions };
+            }
+        };
+
+        const ExportService = {
+            toCSV: (transactions) => {
+                const headers = ['Date', 'Description', 'Type', 'Category', 'Amount', 'Payer', 'Maaser Status'];
+                const rows = transactions.map(t => [
+                    t.date,
+                    `"${(t.description || '').replace(/"/g, '""')}"`,
+                    t.type,
+                    t.category,
+                    t.amount,
+                    t.payer,
+                    t.maaserStatus || 'N/A'
+                ]);
+                
+                const csvContent = [headers, ...rows].map(e => e.join(",")).join("\n");
+                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                const link = document.createElement("a");
+                const url = URL.createObjectURL(blob);
+                link.setAttribute("href", url);
+                link.setAttribute("download", `bayit_budget_export_${new Date().toISOString().split('T')[0]}.csv`);
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            },
+            
+            toJSON: () => {
+                const data = StorageService.getAllData();
+                const jsonStr = JSON.stringify(data, null, 2);
+                const blob = new Blob([jsonStr], { type: 'application/json' });
+                const link = document.createElement("a");
+                const url = URL.createObjectURL(blob);
+                link.setAttribute("href", url);
+                link.setAttribute("download", `bayit_backup_${new Date().toISOString().split('T')[0]}.json`);
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            }
+        };
+
+        // --- Firebase Service ---
+        const CloudService = {
+            db: null,
+            isConnected: false,
+            familyId: null,
+            unsubscribe: null,
+
+            init: (config, familyId) => {
+                if (typeof firebase === 'undefined') return false;
+                try {
+                    if (firebase.apps.length === 0) {
+                        firebase.initializeApp(config);
+                    }
+                    CloudService.db = firebase.firestore();
+                    CloudService.familyId = familyId || 'default_family';
+                    CloudService.isConnected = true;
+                    return true;
+                } catch (e) {
+                    console.error("Firebase init failed:", e);
+                    return false;
+                }
+            },
+
+            subscribe: (onData) => {
+                if (!CloudService.isConnected || !CloudService.db) return;
+                
+                // Unsubscribe previous listener if exists
+                if (CloudService.unsubscribe) CloudService.unsubscribe();
+
+                CloudService.unsubscribe = CloudService.db.collection('budgets').doc(CloudService.familyId)
+                    .onSnapshot((doc) => {
+                        if (doc.exists) {
+                            onData(doc.data());
+                        } else {
+                            // If doc doesn't exist, we might want to initialize it
+                            // But for now we just don't return data
+                        }
+                    }, (error) => {
+                        console.error("Sync Error:", error);
+                    });
+            },
+
+            save: async (data) => {
+                if (!CloudService.isConnected || !CloudService.db) return;
+                try {
+                    await CloudService.db.collection('budgets').doc(CloudService.familyId).set(data, { merge: true });
+                } catch (e) {
+                    console.error("Save failed:", e);
+                }
+            }
+        };
+
+        // --- Components ---
+
+        const Icon = ({ name, className = "" }) => <i className={`fas ${name} ${className}`}></i>;
+
+        const Card = ({ children, className = "", title, icon, color }) => (
+            <div className={`bg-white rounded-3xl p-6 shadow-lg border border-slate-100 card-hover ${className}`}>
+                {(title || icon) && (
+                    <div className="flex items-center gap-3 mb-4">
+                        {icon && (
+                            <div className={`w-10 h-10 rounded-full flex items-center justify-center ${color || 'bg-blue-100 text-blue-600'}`}>
+                                <Icon name={icon} />
+                            </div>
+                        )}
+                        {title && <h3 className="text-xl font-bold text-slate-700">{title}</h3>}
+                    </div>
+                )}
+                {children}
+            </div>
+        );
+
+        const Button = ({ children, onClick, variant = 'primary', className = "", disabled=false }) => {
+            const base = "px-6 py-3 rounded-2xl font-bold transition-all transform active:scale-95 flex items-center justify-center gap-2";
+            const variants = {
+                primary: "bg-gradient-to-r from-blue-500 to-indigo-500 text-white shadow-blue-200 shadow-xl hover:shadow-2xl",
+                secondary: "bg-white text-slate-600 border-2 border-slate-200 hover:border-blue-300 hover:text-blue-500",
+                success: "bg-gradient-to-r from-emerald-400 to-teal-500 text-white shadow-emerald-200 shadow-xl",
+                danger: "bg-red-50 text-red-500 hover:bg-red-100",
+                magic: "bg-gradient-to-r from-pink-500 to-purple-500 text-white shadow-pink-200 shadow-xl"
+            };
+            return (
+                <button 
+                    onClick={onClick} 
+                    disabled={disabled}
+                    className={`${base} ${variants[variant]} ${className} ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+                >
+                    {children}
+                </button>
+            );
+        };
+
+        // --- Feature Components ---
+
+        const SpendingHeatmap = ({ transactions }) => {
+            const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+            const dayTotals = new Array(7).fill(0);
+            
+            transactions.filter(t => t.type === 'expense' || !t.type).forEach(t => {
+                const d = new Date(t.date).getDay();
+                dayTotals[d] += Number(t.amount);
+            });
+            
+            const max = Math.max(...dayTotals, 1);
+
+            return (
+                <Card title="Spending Heatmap" icon="fa-fire" color="bg-orange-100 text-orange-500">
+                    <p className="text-xs text-slate-400 mb-4">Intensity shows which days of the week you spend the most money.</p>
+                    <div className="grid grid-cols-7 gap-2">
+                        {days.map((day, i) => {
+                            const intensity = dayTotals[i] / max;
+                            const amount = dayTotals[i];
+                            return (
+                                <div key={day} className="flex flex-col items-center gap-1">
+                                    <div 
+                                        className="w-full aspect-square rounded-lg transition-all duration-500 relative group"
+                                        style={{ 
+                                            backgroundColor: `rgba(249, 115, 22, ${0.1 + (intensity * 0.9)})`,
+                                            border: intensity > 0 ? '1px solid rgba(249, 115, 22, 0.5)' : '1px solid #f1f5f9'
+                                        }}
+                                    >
+                                        {amount > 0 && (
+                                            <div className="absolute bottom-full mb-1 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-[10px] py-1 px-2 rounded opacity-0 group-hover:opacity-100 transition whitespace-nowrap z-10">
+                                                ₪{amount.toLocaleString()}
+                                            </div>
+                                        )}
+                                    </div>
+                                    <span className="text-[10px] font-bold text-slate-400 uppercase">{day}</span>
+                                </div>
+                            )
+                        })}
+                    </div>
+                </Card>
+            );
+        };
+
+        const CalendarView = ({ transactions }) => {
+            const [date, setDate] = React.useState(new Date());
+            
+            const getDaysInMonth = (year, month) => new Date(year, month + 1, 0).getDate();
+            const getFirstDayOfMonth = (year, month) => new Date(year, month, 1).getDay();
+
+            const year = date.getFullYear();
+            const month = date.getMonth();
+            const daysInMonth = getDaysInMonth(year, month);
+            const firstDay = getFirstDayOfMonth(year, month);
+            
+            const days = [];
+            for(let i=0; i<firstDay; i++) days.push(null);
+            for(let i=1; i<=daysInMonth; i++) days.push(i);
+
+            const monthTransactions = transactions.filter(t => {
+                const d = new Date(t.date);
+                return d.getMonth() === month && d.getFullYear() === year;
+            });
+
+            const changeMonth = (offset) => {
+                setDate(new Date(year, month + offset, 1));
+            };
+
+            return (
+                <div className="max-w-5xl mx-auto space-y-6 animate-fade-in">
+                    <div className="flex justify-between items-center bg-white p-4 rounded-3xl shadow-sm border border-slate-100">
+                        <button onClick={() => changeMonth(-1)} className="p-2 text-slate-400 hover:text-blue-500"><Icon name="fa-chevron-left" /></button>
+                        <h2 className="text-xl font-bold text-slate-700">
+                            {date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+                        </h2>
+                        <button onClick={() => changeMonth(1)} className="p-2 text-slate-400 hover:text-blue-500"><Icon name="fa-chevron-right" /></button>
+                    </div>
+
+                    <div className="bg-white p-6 rounded-3xl shadow-lg border border-slate-100">
+                        <div className="grid grid-cols-7 gap-4 mb-4 text-center">
+                            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => (
+                                <div key={d} className="text-xs font-bold text-slate-400 uppercase tracking-wider">{d}</div>
+                            ))}
+                        </div>
+                        <div className="grid grid-cols-7 gap-2">
+                            {days.map((day, i) => {
+                                if(!day) return <div key={`empty-${i}`} className="bg-slate-50/50 rounded-xl aspect-square"></div>;
+                                
+                                const dayStr = `${year}-${String(month+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+                                const dayTrans = monthTransactions.filter(t => t.date === dayStr);
+                                const daySpent = dayTrans.filter(t => t.type !== 'income').reduce((a,b) => a + Number(b.amount), 0);
+                                const dayIncome = dayTrans.filter(t => t.type === 'income').reduce((a,b) => a + Number(b.amount), 0);
+                                const isToday = new Date().toDateString() === new Date(year, month, day).toDateString();
+
+                                return (
+                                    <div key={day} className={`relative rounded-xl border p-1 md:p-2 aspect-square flex flex-col justify-between transition hover:border-blue-300 ${isToday ? 'bg-blue-50 border-blue-200' : 'bg-white border-slate-100'}`}>
+                                        <span className={`text-xs font-bold ${isToday ? 'text-blue-600' : 'text-slate-400'}`}>{day}</span>
+                                        <div className="flex flex-col gap-0.5 items-end">
+                                            {dayIncome > 0 && <span className="text-[10px] font-bold text-emerald-500 bg-emerald-50 px-1 rounded-md">+{dayIncome}</span>}
+                                            {daySpent > 0 && <span className="text-[10px] font-bold text-red-500 bg-red-50 px-1 rounded-md">-{daySpent}</span>}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+                    
+                    <div className="bg-blue-50 p-4 rounded-2xl text-center text-blue-600 text-sm">
+                        Total Spent this Month: <strong>₪{monthTransactions.filter(t => t.type !== 'income').reduce((a,b) => a + Number(b.amount), 0).toLocaleString()}</strong>
+                    </div>
+                </div>
+            );
+        };
+
+        const Dashboard = ({ transactions, budgetLimit, categoryLimits, categories }) => {
+            const expenses = transactions.filter(t => t.type === 'expense' || !t.type); 
+            const income = transactions.filter(t => t.type === 'income');
+
+            const totalSpent = expenses.reduce((acc, t) => acc + Number(t.amount), 0);
+            const totalIncome = income.reduce((acc, t) => acc + Number(t.amount), 0);
+            
+            const progress = Math.min((totalSpent / budgetLimit) * 100, 100);
+            
+            const catTotals = categories.expense.map(cat => {
+                const sum = expenses.filter(t => t.category === cat.id).reduce((a, b) => a + Number(b.amount), 0);
+                const limit = categoryLimits[cat.id] || 0;
+                return { ...cat, sum, limit };
+            }).filter(c => c.sum > 0 || c.limit > 0).sort((a,b) => b.sum - a.sum);
+
+            return (
+                <div className="space-y-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <Card title="Budget Status" icon="fa-chart-pie" color="bg-indigo-100 text-indigo-500">
+                            <div className="mb-2 flex justify-between items-end">
+                                <span className="text-4xl font-extrabold text-slate-800">₪{totalSpent.toLocaleString()}</span>
+                                <span className="text-slate-400 font-medium">of ₪{budgetLimit.toLocaleString()}</span>
+                            </div>
+                            <div className="h-4 bg-slate-100 rounded-full overflow-hidden mb-2">
+                                <div 
+                                    className={`h-full rounded-full transition-all duration-1000 ${progress > 90 ? 'bg-red-400' : 'bg-gradient-to-r from-blue-400 to-indigo-500'}`} 
+                                    style={{ width: `${progress}%` }}
+                                ></div>
+                            </div>
+                            <div className="flex justify-between text-sm">
+                                <span className="text-slate-500">{progress.toFixed(1)}% Used</span>
+                                <span className={`font-bold ${budgetLimit - totalSpent < 0 ? 'text-red-500' : 'text-green-500'}`}>
+                                    {budgetLimit - totalSpent < 0 ? 'Over Budget!' : `₪${(budgetLimit - totalSpent).toLocaleString()} left`}
+                                </span>
+                            </div>
+                        </Card>
+
+                        <Card title="Quick Stats" icon="fa-bolt" color="bg-yellow-100 text-yellow-600">
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="bg-green-50 p-4 rounded-2xl text-center">
+                                    <p className="text-green-600 text-xs font-bold uppercase tracking-wider">Income</p>
+                                    <p className="text-xl font-bold text-green-700">₪{totalIncome.toLocaleString()}</p>
+                                </div>
+                                <div className="bg-red-50 p-4 rounded-2xl text-center">
+                                    <p className="text-red-600 text-xs font-bold uppercase tracking-wider">Expenses</p>
+                                    <p className="text-xl font-bold text-red-700">₪{totalSpent.toLocaleString()}</p>
+                                </div>
+                            </div>
+                            <div className="mt-4 text-center">
+                                <span className="text-xs text-slate-400 uppercase font-bold tracking-wider">Net Balance</span>
+                                <p className={`text-2xl font-bold ${totalIncome - totalSpent >= 0 ? 'text-slate-700' : 'text-red-500'}`}>
+                                    {totalIncome - totalSpent >= 0 ? '+' : ''}₪{(totalIncome - totalSpent).toLocaleString()}
+                                </p>
+                            </div>
+                        </Card>
+                    </div>
+                    
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <SpendingHeatmap transactions={transactions} />
+                        
+                        <Card title="Category Spending" icon="fa-chart-bar" color="bg-purple-100 text-purple-500">
+                            <div className="space-y-4 max-h-60 overflow-y-auto pr-2">
+                                {catTotals.map(cat => {
+                                    const hasLimit = cat.limit > 0;
+                                    const barWidth = hasLimit ? Math.min((cat.sum / cat.limit) * 100, 100) : Math.min((cat.sum / totalSpent) * 100, 100);
+                                    const isOver = hasLimit && cat.sum > cat.limit;
+                                    
+                                    return (
+                                        <div key={cat.id} className="flex items-center gap-3">
+                                            <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs ${cat.color}`}>
+                                                <Icon name={cat.icon} />
+                                            </div>
+                                            <div className="flex-1">
+                                                <div className="flex justify-between text-sm mb-1">
+                                                    <span className="font-bold text-slate-700">{cat.name}</span>
+                                                    <div className="text-right">
+                                                        <span className={`${isOver ? 'text-red-500 font-bold' : 'text-slate-500'}`}>₪{cat.sum}</span>
+                                                        {hasLimit && <span className="text-xs text-slate-400 ml-1">/ {cat.limit}</span>}
+                                                    </div>
+                                                </div>
+                                                <div className="h-2 bg-slate-100 rounded-full overflow-hidden relative">
+                                                    <div 
+                                                        className={`h-full rounded-full transition-all duration-500 ${isOver ? 'bg-red-500' : 'bg-slate-300'}`} 
+                                                        style={{ width: `${hasLimit ? barWidth : (cat.sum / totalSpent) * 100}%`, backgroundColor: hasLimit ? undefined : 'currentColor', color: 'inherit' }} 
+                                                    ></div>
+                                                    {hasLimit && (
+                                                        <div className="absolute top-0 bottom-0 w-0.5 bg-black/10" style={{ left: `${Math.min(100, (cat.limit / cat.limit) * 100)}%` }}></div>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                                {catTotals.length === 0 && <p className="text-center text-slate-400 italic">No expenses yet!</p>}
+                            </div>
+                        </Card>
+                    </div>
+                </div>
+            );
+        };
+
+        const TransactionForm = ({ onAdd, onUpdate, goals, onUpdateGoals, categories, transactionToEdit, onCancelEdit }) => {
+            const [type, setType] = React.useState('expense');
+            const [roundUp, setRoundUp] = React.useState(false);
+            const [selectedGoal, setSelectedGoal] = React.useState(goals.length > 0 ? goals[0].id : '');
+            
+            const [maaserOption, setMaaserOption] = React.useState('pending');
+
+            const [form, setForm] = React.useState({
+                amount: '',
+                description: '',
+                category: '',
+                payer: 'Shared',
+                date: new Date().toISOString().split('T')[0]
+            });
+
+            React.useEffect(() => {
+                if (transactionToEdit) {
+                    setForm({
+                        amount: transactionToEdit.amount,
+                        description: transactionToEdit.description || '',
+                        category: transactionToEdit.category,
+                        payer: transactionToEdit.payer,
+                        date: transactionToEdit.date
+                    });
+                    setType(transactionToEdit.type || 'expense');
+                    setMaaserOption(transactionToEdit.maaserStatus || 'pending');
+                } else {
+                    setForm({
+                        amount: '',
+                        description: '',
+                        category: categories[type] && categories[type][0] ? categories[type][0].id : '',
+                        payer: 'Shared',
+                        date: new Date().toISOString().split('T')[0]
+                    });
+                }
+            }, [transactionToEdit, categories]);
+
+            React.useEffect(() => {
+                if (!transactionToEdit) {
+                    const cats = type === 'expense' ? categories.expense : categories.income;
+                    if (cats.length > 0) {
+                        setForm(f => ({ ...f, category: cats[0].id }));
+                    }
+                }
+            }, [type, categories, transactionToEdit]);
+
+            React.useEffect(() => {
+                if (goals.length > 0 && !selectedGoal) setSelectedGoal(goals[0].id);
+            }, [goals]);
+
+            const getRoundUpAmount = (amt) => {
+                if (!amt) return 0;
+                const num = Number(amt);
+                const next10 = Math.ceil(num / 10) * 10;
+                return (next10 - num).toFixed(2);
+            };
+
+            const handleSubmit = (e) => {
+                e.preventDefault();
+                
+                const mainTx = { 
+                    ...form, 
+                    type, 
+                    id: transactionToEdit ? transactionToEdit.id : Date.now(), 
+                    timestamp: transactionToEdit ? transactionToEdit.timestamp : new Date(form.date).getTime() 
+                };
+
+                if (type === 'income') {
+                    if (maaserOption === 'now') mainTx.maaserStatus = 'paid';
+                    else if (maaserOption === 'exempt') mainTx.maaserStatus = 'exempt';
+                    else mainTx.maaserStatus = 'pending';
+                }
+
+                if (transactionToEdit) {
+                    onUpdate(mainTx);
+                } else {
+                    onAdd(mainTx);
+                    
+                    if (type === 'income' && maaserOption === 'now') {
+                        const maaserAmt = (Number(form.amount) * 0.1).toFixed(2);
+                        const maaserTx = {
+                            amount: maaserAmt,
+                            description: `Maaser for ${form.description || 'Income'}`,
+                            category: 'maaser',
+                            payer: form.payer,
+                            date: form.date,
+                            type: 'expense',
+                            id: Date.now() + 1,
+                            timestamp: new Date(form.date).getTime()
+                        };
+                        onAdd(maaserTx);
+                    }
+
+                    if (type === 'expense' && roundUp && selectedGoal) {
+                        const diff = Number(getRoundUpAmount(form.amount));
+                        if (diff > 0) {
+                            const goalIndex = goals.findIndex(g => g.id == selectedGoal);
+                            if (goalIndex >= 0) {
+                                const updatedGoals = [...goals];
+                                updatedGoals[goalIndex].current += diff;
+                                onUpdateGoals(updatedGoals);
+                                
+                                const goalName = goals[goalIndex].name;
+                                onAdd({
+                                    id: Date.now() + 2,
+                                    type: 'expense',
+                                    amount: diff,
+                                    description: `Round Up for ${goalName}`,
+                                    category: 'savings', 
+                                    payer: form.payer,
+                                    date: form.date,
+                                    timestamp: Date.now()
+                                });
+                            }
+                        }
+                    }
+                }
+                
+                setForm({ ...form, amount: '', description: '' });
+                setRoundUp(false);
+                setMaaserOption('pending');
+            };
+
+            const activeCategories = type === 'expense' ? categories.expense : categories.income;
+            const roundUpDiff = getRoundUpAmount(form.amount);
+
+            return (
+                <Card className={`mb-6 border-2 ${transactionToEdit ? 'border-yellow-200 bg-yellow-50' : 'border-blue-50'}`} title={transactionToEdit ? 'Edit Transaction' : 'Add Transaction'}>
+                    {!transactionToEdit && (
+                        <div className="flex justify-center mb-6">
+                            <div className="flex gap-2 bg-slate-100 p-1 rounded-xl">
+                                <button onClick={() => setType('expense')} className={`px-4 py-1.5 rounded-lg text-sm font-bold transition ${type === 'expense' ? 'bg-red-500 text-white shadow-red-200 shadow' : 'text-slate-500'}`}>Expense</button>
+                                <button onClick={() => setType('income')} className={`px-4 py-1.5 rounded-lg text-sm font-bold transition ${type === 'income' ? 'bg-emerald-500 text-white shadow-emerald-200 shadow' : 'text-slate-500'}`}>Income</button>
+                            </div>
+                        </div>
+                    )}
+
+                    <form onSubmit={handleSubmit} className="space-y-4">
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-xs font-bold text-slate-400 mb-1 ml-1">Amount</label>
+                                <input required type="number" step="0.01" value={form.amount} onChange={e => setForm({...form, amount: e.target.value})} className="w-full p-3 rounded-xl bg-white border border-slate-200" placeholder="0.00" />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-slate-400 mb-1 ml-1">Date</label>
+                                <input required type="date" value={form.date} onChange={e => setForm({...form, date: e.target.value})} className="w-full p-3 rounded-xl bg-white border border-slate-200" />
+                            </div>
+                        </div>
+                        
+                        <div>
+                            <label className="block text-xs font-bold text-slate-400 mb-1 ml-1">Description</label>
+                            <input type="text" value={form.description} onChange={e => setForm({...form, description: e.target.value})} className="w-full p-3 rounded-xl bg-white border border-slate-200" placeholder="What was it? (Optional)" />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-xs font-bold text-slate-400 mb-1 ml-1">Category</label>
+                                <select value={form.category} onChange={e => setForm({...form, category: e.target.value})} className="w-full p-3 rounded-xl bg-white border border-slate-200">
+                                    {activeCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                                </select>
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-slate-400 mb-1 ml-1">{type === 'expense' ? 'Paid By' : 'Earner'}</label>
+                                <div className="flex bg-slate-100 rounded-xl p-1">
+                                    {PAYERS.map(p => (
+                                        <button 
+                                            type="button"
+                                            key={p} 
+                                            onClick={() => setForm({...form, payer: p})}
+                                            className={`flex-1 py-2 text-xs font-bold rounded-lg transition ${form.payer === p ? 'bg-white shadow text-blue-600' : 'text-slate-400'}`}
+                                        >
+                                            {p}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+
+                        {type === 'income' && !transactionToEdit && (
+                            <div className="bg-teal-50 p-3 rounded-xl border border-teal-100 animate-fade-in">
+                                <label className="block text-xs font-bold text-teal-600 mb-2">Maaser (Tithe) 10%</label>
+                                <div className="flex flex-col gap-2">
+                                    <label className="flex items-center gap-2 cursor-pointer">
+                                        <input type="radio" name="maaser" checked={maaserOption === 'now'} onChange={() => setMaaserOption('now')} className="accent-teal-600" />
+                                        <span className="text-sm text-slate-600">Deduct 10% Now (Add Expense)</span>
+                                    </label>
+                                    <label className="flex items-center gap-2 cursor-pointer">
+                                        <input type="radio" name="maaser" checked={maaserOption === 'pending'} onChange={() => setMaaserOption('pending')} className="accent-teal-600" />
+                                        <span className="text-sm text-slate-600">Track for Later (Pending)</span>
+                                    </label>
+                                    <label className="flex items-center gap-2 cursor-pointer">
+                                        <input type="radio" name="maaser" checked={maaserOption === 'exempt'} onChange={() => setMaaserOption('exempt')} className="accent-teal-600" />
+                                        <span className="text-sm text-slate-600">Exempt (No Maaser)</span>
+                                    </label>
+                                </div>
+                            </div>
+                        )}
+
+                        {type === 'expense' && form.amount && Number(roundUpDiff) > 0 && goals.length > 0 && !transactionToEdit && (
+                            <div className="bg-pink-50 p-3 rounded-xl border border-pink-100 animate-fade-in">
+                                <div className="flex items-center justify-between mb-2">
+                                    <div className="flex items-center gap-2">
+                                        <div className="bg-white p-1.5 rounded-full text-pink-500 shadow-sm">
+                                            <Icon name="fa-piggy-bank" />
+                                        </div>
+                                        <label htmlFor="roundup-toggle" className="text-sm font-bold text-slate-700 cursor-pointer select-none">
+                                            Round up to ₪{Math.ceil(form.amount / 10) * 10}?
+                                        </label>
+                                    </div>
+                                    <input 
+                                        id="roundup-toggle"
+                                        type="checkbox" 
+                                        checked={roundUp} 
+                                        onChange={e => setRoundUp(e.target.checked)}
+                                        className="w-5 h-5 accent-pink-500 rounded cursor-pointer" 
+                                    />
+                                </div>
+                                {roundUp && (
+                                    <div className="pl-9">
+                                        <p className="text-xs text-slate-500 mb-1">
+                                            Add <strong className="text-pink-600">₪{roundUpDiff}</strong> to:
+                                        </p>
+                                        <select 
+                                            value={selectedGoal} 
+                                            onChange={e => setSelectedGoal(e.target.value)}
+                                            className="w-full p-2 text-sm rounded-lg bg-white border border-pink-200"
+                                        >
+                                            {goals.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+                                        </select>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        <div className="flex gap-2">
+                            {transactionToEdit && (
+                                <Button type="button" onClick={onCancelEdit} variant="secondary" className="flex-1">
+                                    Cancel
+                                </Button>
+                            )}
+                            <Button className={`flex-1 ${type === 'income' ? '!bg-gradient-to-r !from-emerald-400 !to-teal-500 !shadow-emerald-200' : ''}`}>
+                                {transactionToEdit ? 'Update Transaction' : (type === 'expense' ? 'Add Expense' : 'Add Income')}
+                            </Button>
+                        </div>
+                    </form>
+                </Card>
+            );
+        };
+
+        const TransactionList = ({ transactions, categories, onEdit, onDelete }) => {
+            const allCategories = [...categories.expense, ...categories.income];
+            const [confirmDeleteId, setConfirmDeleteId] = React.useState(null);
+
+            const handleDeleteClick = (id) => {
+                if (confirmDeleteId === id) {
+                    onDelete(id);
+                    setConfirmDeleteId(null);
+                } else {
+                    setConfirmDeleteId(id);
+                }
+            };
+
+            return (
+                <div className="space-y-3">
+                    <h3 className="font-bold text-slate-700 text-lg px-2">History</h3>
+                    {transactions.length === 0 && (
+                        <div className="text-center py-10 bg-white rounded-3xl border border-dashed border-slate-300">
+                            <Icon name="fa-ghost" className="text-4xl text-slate-200 mb-2" />
+                            <p className="text-slate-400">No transactions yet!</p>
+                        </div>
+                    )}
+                    {[...transactions].reverse().map(t => {
+                        const isIncome = t.type === 'income';
+                        let cat = allCategories.find(c => c.id === t.category);
+                        if (!cat && t.category === 'savings') {
+                            cat = { name: 'Savings', icon: 'fa-piggy-bank', color: 'bg-pink-100 text-pink-500' };
+                        } else if (!cat) {
+                            cat = { name: 'Unknown', icon: 'fa-question', color: 'bg-gray-100 text-gray-400' };
+                        }
+                        
+                        return (
+                            <div key={t.id} className="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex items-center justify-between hover:bg-slate-50 transition group">
+                                <div className="flex items-center gap-4">
+                                    <div className={`w-10 h-10 rounded-full flex items-center justify-center ${cat.color}`}>
+                                        <Icon name={cat.icon} />
+                                    </div>
+                                    <div>
+                                        <p className="font-bold text-slate-700">{t.description || cat.name}</p>
+                                        <p className="text-xs text-slate-400">{new Date(t.date).toLocaleDateString()} • {t.payer}</p>
+                                    </div>
+                                </div>
+                                <div className="flex items-center gap-3">
+                                    <span className={`font-bold ${isIncome ? 'text-emerald-500' : 'text-slate-700'}`}>
+                                        {isIncome ? '+' : '-'}₪{Number(t.amount).toLocaleString()}
+                                    </span>
+                                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <button 
+                                            onClick={() => onEdit(t)} 
+                                            className="w-8 h-8 rounded-full bg-slate-100 text-slate-400 hover:text-blue-500 hover:bg-blue-50 flex items-center justify-center transition"
+                                        >
+                                            <Icon name="fa-pen" className="text-xs" />
+                                        </button>
+                                        <button 
+                                            onClick={() => handleDeleteClick(t.id)} 
+                                            className={`w-8 h-8 rounded-full flex items-center justify-center transition ${confirmDeleteId === t.id ? 'bg-red-100 text-red-500 font-bold w-auto px-2' : 'bg-slate-100 text-slate-400 hover:text-red-500 hover:bg-red-50'}`}
+                                        >
+                                            {confirmDeleteId === t.id ? <span className="text-[10px]">Sure?</span> : <Icon name="fa-trash" className="text-xs" />}
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            );
+        };
+
+        const MaaserManager = ({ transactions, onPayMaaser, onUpdateTransaction }) => {
+            const [confirmPayId, setConfirmPayId] = React.useState(null);
+            const [confirmExemptId, setConfirmExemptId] = React.useState(null);
+
+            const incomeTransactions = transactions.filter(t => t.type === 'income');
+            
+            const totalLiableIncome = incomeTransactions
+                .filter(t => t.maaserStatus !== 'exempt')
+                .reduce((acc, t) => acc + Number(t.amount), 0);
+                
+            const totalMaaserObligation = totalLiableIncome * 0.1;
+            
+            const totalMaaserPaid = transactions
+                .filter(t => t.type === 'expense' && t.category === 'maaser')
+                .reduce((acc, t) => acc + Number(t.amount), 0);
+
+            const pendingIncomes = incomeTransactions.filter(t => t.maaserStatus === 'pending');
+
+            const handlePayClick = (id) => {
+                if (confirmPayId === id) {
+                    const incomeTx = pendingIncomes.find(t => t.id === id);
+                    if (incomeTx) executePay(incomeTx);
+                    setConfirmPayId(null);
+                } else {
+                    setConfirmPayId(id);
+                    setConfirmExemptId(null);
+                }
+            };
+
+            const executePay = (incomeTx) => {
+                const amountToPay = (Number(incomeTx.amount) * 0.1).toFixed(2);
+                const expenseTx = {
+                    amount: amountToPay,
+                    description: `Maaser for ${incomeTx.description || 'Income'}`,
+                    category: 'maaser',
+                    payer: 'Shared',
+                    date: new Date().toISOString().split('T')[0],
+                    type: 'expense',
+                    id: Date.now(),
+                    timestamp: Date.now()
+                };
+                onPayMaaser(expenseTx, incomeTx);
+            };
+
+            const handleExemptClick = (id) => {
+                 if (confirmExemptId === id) {
+                    const incomeTx = pendingIncomes.find(t => t.id === id);
+                    if(incomeTx) {
+                        onUpdateTransaction({ ...incomeTx, maaserStatus: 'exempt' });
+                    }
+                    setConfirmExemptId(null);
+                 } else {
+                     setConfirmExemptId(id);
+                     setConfirmPayId(null);
+                 }
+            };
+
+            return (
+                <div className="space-y-6 max-w-4xl mx-auto">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <Card color="bg-blue-100 text-blue-600" icon="fa-coins" title="Liable Income">
+                            <p className="text-2xl font-bold text-slate-700">₪{totalLiableIncome.toLocaleString()}</p>
+                            <p className="text-xs text-slate-400">Total income requiring Maaser</p>
+                        </Card>
+                        <Card color="bg-teal-100 text-teal-600" icon="fa-hand-holding-heart" title="Maaser Due">
+                            <p className="text-2xl font-bold text-slate-700">₪{totalMaaserObligation.toLocaleString()}</p>
+                            <p className="text-xs text-slate-400">10% of Liable Income</p>
+                        </Card>
+                        <Card color={totalMaaserPaid >= totalMaaserObligation ? "bg-green-100 text-green-600" : "bg-red-100 text-red-500"} icon="fa-check-circle" title="Balance">
+                            <p className={`text-2xl font-bold ${totalMaaserPaid >= totalMaaserObligation ? 'text-green-600' : 'text-red-500'}`}>
+                                {totalMaaserPaid >= totalMaaserObligation ? '+' : ''}₪{(totalMaaserPaid - totalMaaserObligation).toLocaleString()}
+                            </p>
+                            <p className="text-xs text-slate-400">Paid: ₪{totalMaaserPaid.toLocaleString()}</p>
+                        </Card>
+                    </div>
+
+                    <Card title="Pending Maaser" icon="fa-clock" color="bg-yellow-100 text-yellow-600">
+                        <div className="space-y-3">
+                            {pendingIncomes.length === 0 && <p className="text-slate-400 text-center italic py-4">All caught up! No pending Maaser.</p>}
+                            {pendingIncomes.map(t => (
+                                <div key={t.id} className="flex flex-col md:flex-row items-center justify-between p-3 bg-white border border-yellow-100 rounded-xl shadow-sm gap-3">
+                                    <div className="flex items-center gap-3 w-full md:w-auto">
+                                        <div className="bg-emerald-100 text-emerald-600 w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0">
+                                            <Icon name="fa-money-bill" />
+                                        </div>
+                                        <div>
+                                            <p className="font-bold text-slate-700">{t.description || 'Income'}</p>
+                                            <p className="text-xs text-slate-400">{new Date(t.date).toLocaleDateString()} • Income: ₪{t.amount}</p>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-2 w-full md:w-auto">
+                                        <Button 
+                                            onClick={() => handlePayClick(t.id)} 
+                                            className={`text-xs py-2 flex-1 md:flex-none transition-all ${confirmPayId === t.id ? '!bg-red-500 !shadow-red-200' : '!bg-teal-500 !shadow-teal-200'}`}
+                                        >
+                                            {confirmPayId === t.id ? 'Confirm?' : `Pay ₪${(Number(t.amount)*0.1).toFixed(0)}`}
+                                        </Button>
+                                        <button 
+                                            onClick={() => handleExemptClick(t.id)} 
+                                            className={`text-xs px-3 py-2 rounded-xl transition-all ${confirmExemptId === t.id ? 'bg-red-50 text-red-500 font-bold' : 'text-slate-400 hover:text-slate-600 bg-slate-100'}`}
+                                        >
+                                            {confirmExemptId === t.id ? 'Sure?' : 'Exempt'}
+                                        </button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </Card>
+                </div>
+            );
+        };
+
+        const RecurringManager = ({ recurring, onAdd, onDelete, categories }) => {
+            const [type, setType] = React.useState('expense');
+            const [confirmDeleteId, setConfirmDeleteId] = React.useState(null);
+            const [form, setForm] = React.useState({
+                amount: '',
+                description: '',
+                category: '',
+                payer: 'Shared',
+                frequency: 'monthly',
+                nextDueDate: new Date().toISOString().split('T')[0],
+                maaserExempt: false
+            });
+
+            React.useEffect(() => {
+                const cats = type === 'expense' ? categories.expense : categories.income;
+                if (cats.length > 0) setForm(f => ({ ...f, category: cats[0].id }));
+            }, [type, categories]);
+
+            const handleSubmit = (e) => {
+                e.preventDefault();
+                onAdd({ ...form, type, id: Date.now() });
+                setForm({ ...form, amount: '', description: '', maaserExempt: false });
+            };
+
+            const handleDeleteClick = (id) => {
+                if (confirmDeleteId === id) {
+                    onDelete(id);
+                    setConfirmDeleteId(null);
+                } else {
+                    setConfirmDeleteId(id);
+                }
+            };
+
+            const activeCategories = type === 'expense' ? categories.expense : categories.income;
+
+            return (
+                <div className="grid md:grid-cols-2 gap-6 max-w-5xl mx-auto">
+                    <Card title="Add Recurring Item" icon="fa-plus-circle">
+                         <div className="flex justify-center mb-6">
+                            <div className="flex gap-2 bg-slate-100 p-1 rounded-xl">
+                                <button onClick={() => setType('expense')} className={`px-4 py-1.5 rounded-lg text-sm font-bold transition ${type === 'expense' ? 'bg-red-500 text-white shadow-red-200 shadow' : 'text-slate-500'}`}>Expense</button>
+                                <button onClick={() => setType('income')} className={`px-4 py-1.5 rounded-lg text-sm font-bold transition ${type === 'income' ? 'bg-emerald-500 text-white shadow-emerald-200 shadow' : 'text-slate-500'}`}>Income</button>
+                            </div>
+                        </div>
+                        <form onSubmit={handleSubmit} className="space-y-4">
+                            <div className="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-400 mb-1 ml-1">Amount</label>
+                                    <input required type="number" value={form.amount} onChange={e => setForm({...form, amount: e.target.value})} className="w-full p-3 rounded-xl bg-slate-50 border border-slate-200" placeholder="0.00" />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-400 mb-1 ml-1">Start Date</label>
+                                    <input required type="date" value={form.nextDueDate} onChange={e => setForm({...form, nextDueDate: e.target.value})} className="w-full p-3 rounded-xl bg-slate-50 border border-slate-200" />
+                                </div>
+                            </div>
+                            
+                            <div>
+                                <label className="block text-xs font-bold text-slate-400 mb-1 ml-1">Description</label>
+                                <input required type="text" value={form.description} onChange={e => setForm({...form, description: e.target.value})} className="w-full p-3 rounded-xl bg-slate-50 border border-slate-200" placeholder="e.g. Netflix, Rent" />
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-400 mb-1 ml-1">Frequency</label>
+                                    <select value={form.frequency} onChange={e => setForm({...form, frequency: e.target.value})} className="w-full p-3 rounded-xl bg-slate-50 border border-slate-200">
+                                        {FREQUENCIES.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-400 mb-1 ml-1">Category</label>
+                                    <select value={form.category} onChange={e => setForm({...form, category: e.target.value})} className="w-full p-3 rounded-xl bg-slate-50 border border-slate-200">
+                                        {activeCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                                    </select>
+                                </div>
+                            </div>
+
+                            {/* Maaser Checkbox for Recurring Income */}
+                            {type === 'income' && (
+                                <div className="flex items-center gap-3 bg-teal-50 p-3 rounded-xl border border-teal-100">
+                                    <input 
+                                        type="checkbox" 
+                                        checked={form.maaserExempt} 
+                                        onChange={e => setForm({...form, maaserExempt: e.target.checked})}
+                                        className="w-5 h-5 accent-teal-600 rounded cursor-pointer"
+                                    />
+                                    <label className="text-sm text-teal-800 font-medium">Exempt from Maaser (e.g. Gifts)</label>
+                                </div>
+                            )}
+
+                            <Button className={`w-full ${type === 'income' ? '!bg-gradient-to-r !from-emerald-400 !to-teal-500 !shadow-emerald-200' : ''}`}>
+                                Set Recurring {type === 'expense' ? 'Bill' : 'Income'}
+                            </Button>
+                        </form>
+                    </Card>
+
+                    <div className="space-y-4">
+                        <h3 className="font-bold text-slate-700 text-lg px-2">Active Automations</h3>
+                        {recurring.length === 0 && (
+                            <div className="text-center py-10 bg-white rounded-3xl border border-dashed border-slate-300">
+                                <Icon name="fa-infinity" className="text-4xl text-slate-200 mb-2" />
+                                <p className="text-slate-400">No recurring items yet.</p>
+                            </div>
+                        )}
+                        {recurring.map(item => {
+                            const isIncome = item.type === 'income';
+                            const color = isIncome ? 'bg-emerald-100 text-emerald-600' : 'bg-orange-100 text-orange-500';
+                            const icon = isIncome ? 'fa-money-bill-wave' : 'fa-receipt';
+
+                            return (
+                                <div key={item.id} className="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex items-center justify-between group">
+                                    <div className="flex items-center gap-4">
+                                        <div className={`w-10 h-10 rounded-full flex items-center justify-center ${color}`}>
+                                            <Icon name={icon} />
+                                        </div>
+                                        <div>
+                                            <p className="font-bold text-slate-700 flex items-center gap-2">
+                                                {item.description}
+                                                <span className="text-[10px] bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full uppercase tracking-wide">{item.frequency}</span>
+                                                {item.maaserExempt && <span className="text-[10px] bg-teal-50 text-teal-600 px-2 py-0.5 rounded-full uppercase tracking-wide">No Maaser</span>}
+                                            </p>
+                                            <p className="text-xs text-slate-400">Next due: {new Date(item.nextDueDate).toLocaleDateString()}</p>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-4">
+                                        <span className={`font-bold ${isIncome ? 'text-emerald-500' : 'text-slate-700'}`}>
+                                            {isIncome ? '+' : '-'}₪{Number(item.amount).toLocaleString()}
+                                        </span>
+                                        <button 
+                                            onClick={() => handleDeleteClick(item.id)} 
+                                            className={`transition-colors ${confirmDeleteId === item.id ? 'text-red-500 font-bold' : 'text-slate-300 hover:text-red-500'}`}
+                                        >
+                                            {confirmDeleteId === item.id ? 'Sure?' : <Icon name="fa-trash" />}
+                                        </button>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            );
+        };
+
+        const SavingsGoals = ({ goals, onUpdate, onAddTransaction }) => {
+            const [form, setForm] = React.useState({ name: '', target: '', current: '' });
+            const [isEditing, setIsEditing] = React.useState(false);
+            const [customGoalId, setCustomGoalId] = React.useState(null);
+            const [customAmount, setCustomAmount] = React.useState('');
+            const [confirmDeleteId, setConfirmDeleteId] = React.useState(null);
+
+            const handleAdd = (e) => {
+                e.preventDefault();
+                onUpdate([...goals, { id: Date.now(), ...form, target: Number(form.target), current: Number(form.current), color: 'bg-pink-100 text-pink-500' }]);
+                setForm({ name: '', target: '', current: '' });
+                setIsEditing(false);
+            };
+
+            const handleDeleteClick = (id) => {
+                if(confirmDeleteId === id) {
+                    onUpdate(goals.filter(g => g.id !== id));
+                    setConfirmDeleteId(null);
+                } else {
+                    setConfirmDeleteId(id);
+                }
+            };
+
+            const handleDeposit = (id, amount) => {
+                // 1. Update Goal
+                const updated = goals.map(g => {
+                    if (g.id === id) return { ...g, current: g.current + amount };
+                    return g;
+                });
+                onUpdate(updated);
+
+                // 2. Create Expense Transaction
+                const goal = goals.find(g => g.id === id);
+                if (onAddTransaction && goal) {
+                    onAddTransaction({
+                        id: Date.now(),
+                        type: 'expense',
+                        amount: amount,
+                        description: `Deposit to ${goal.name}`,
+                        category: 'savings',
+                        payer: 'Shared',
+                        date: new Date().toISOString().split('T')[0],
+                        timestamp: Date.now()
+                    });
+                }
+            };
+
+            const handleCustomSubmit = (e, id) => {
+                e.preventDefault();
+                if(customAmount) {
+                    handleDeposit(id, Number(customAmount));
+                    setCustomGoalId(null);
+                    setCustomAmount('');
+                }
+            };
+
+            return (
+                <div className="space-y-6">
+                    <Card title="My Piggy Bank" icon="fa-piggy-bank" color="bg-pink-100 text-pink-500">
+                        <div className="flex justify-between items-center mb-4">
+                             <p className="text-slate-500">Track your savings goals here.</p>
+                             <button onClick={() => setIsEditing(!isEditing)} className="text-blue-500 font-bold text-sm bg-blue-50 px-3 py-1 rounded-lg">+ New Goal</button>
+                        </div>
+                        
+                        {isEditing && (
+                            <form onSubmit={handleAdd} className="bg-slate-50 p-4 rounded-2xl border border-slate-200 mb-6 animate-fade-in">
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                                    <input required placeholder="Goal Name (e.g. Vacation)" className="p-3 rounded-xl border border-slate-200" value={form.name} onChange={e => setForm({...form, name: e.target.value})} />
+                                    <input required type="number" placeholder="Target Amount" className="p-3 rounded-xl border border-slate-200" value={form.target} onChange={e => setForm({...form, target: e.target.value})} />
+                                    <input required type="number" placeholder="Current Saved" className="p-3 rounded-xl border border-slate-200" value={form.current} onChange={e => setForm({...form, current: e.target.value})} />
+                                </div>
+                                <Button className="w-full">Create Goal</Button>
+                            </form>
+                        )}
+
+                        <div className="grid md:grid-cols-2 gap-4">
+                            {goals.map(goal => {
+                                const progress = Math.min((goal.current / goal.target) * 100, 100);
+                                return (
+                                    <div key={goal.id} className="border border-slate-100 rounded-2xl p-4 hover:shadow-md transition bg-white relative">
+                                        <div className="flex justify-between items-start mb-2">
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-10 h-10 rounded-full bg-pink-50 text-pink-400 flex items-center justify-center">
+                                                    <Icon name="fa-star" />
+                                                </div>
+                                                <div>
+                                                    <h4 className="font-bold text-slate-700">{goal.name}</h4>
+                                                    <p className="text-xs text-slate-400">Target: ₪{Number(goal.target).toLocaleString()}</p>
+                                                </div>
+                                            </div>
+                                            <button 
+                                                onClick={() => handleDeleteClick(goal.id)} 
+                                                className={`transition-colors ${confirmDeleteId === goal.id ? 'text-red-500 font-bold text-xs' : 'text-slate-300 hover:text-red-400'}`}
+                                            >
+                                                {confirmDeleteId === goal.id ? 'Delete?' : <Icon name="fa-times" />}
+                                            </button>
+                                        </div>
+                                        
+                                        <div className="flex justify-between items-end mb-1">
+                                            <span className="text-2xl font-bold text-slate-700">₪{Number(goal.current).toLocaleString()}</span>
+                                            <span className="text-xs font-bold text-pink-500">{Math.round(progress)}%</span>
+                                        </div>
+                                        
+                                        <div className="h-3 bg-slate-100 rounded-full overflow-hidden mb-3">
+                                            <div className="h-full bg-gradient-to-r from-pink-400 to-purple-400 rounded-full transition-all duration-1000" style={{ width: `${progress}%` }}></div>
+                                        </div>
+
+                                        {customGoalId === goal.id ? (
+                                            <form onSubmit={(e) => handleCustomSubmit(e, goal.id)} className="flex gap-2 animate-fade-in">
+                                                <input 
+                                                    autoFocus
+                                                    type="number" 
+                                                    placeholder="Amount" 
+                                                    className="w-full p-1 px-2 text-xs border border-blue-200 rounded outline-none"
+                                                    value={customAmount}
+                                                    onChange={e => setCustomAmount(e.target.value)}
+                                                />
+                                                <button className="bg-blue-500 text-white px-3 py-1 rounded text-xs font-bold">Add</button>
+                                                <button type="button" onClick={() => setCustomGoalId(null)} className="text-slate-400 px-2 text-xs"><Icon name="fa-times" /></button>
+                                            </form>
+                                        ) : (
+                                            <div className="flex gap-2">
+                                                <button onClick={() => handleDeposit(goal.id, 100)} className="flex-1 py-1 text-xs font-bold text-slate-500 bg-slate-50 rounded hover:bg-slate-100">+100</button>
+                                                <button onClick={() => handleDeposit(goal.id, 500)} className="flex-1 py-1 text-xs font-bold text-slate-500 bg-slate-50 rounded hover:bg-slate-100">+500</button>
+                                                <button onClick={() => { setCustomGoalId(goal.id); setCustomAmount(''); }} className="flex-1 py-1 text-xs font-bold text-blue-500 bg-blue-50 rounded hover:bg-blue-100">Custom</button>
+                                            </div>
+                                        )}
+                                    </div>
+                                )
+                            })}
+                             {goals.length === 0 && <p className="text-center text-slate-400 italic py-4 col-span-2">No goals set yet. Start saving!</p>}
+                        </div>
+                    </Card>
+                </div>
+            );
+        };
+
+        const CategoryManager = ({ categories, onUpdate }) => {
+            const [activeTab, setActiveTab] = React.useState('expense'); // expense | income
+            const [editingId, setEditingId] = React.useState(null);
+            const [confirmDeleteId, setConfirmDeleteId] = React.useState(null);
+            
+            // Form state
+            const [form, setForm] = React.useState({ name: '', icon: ICON_OPTIONS[0], color: COLOR_OPTIONS[0].val });
+
+            const currentList = activeTab === 'expense' ? categories.expense : categories.income;
+
+            const handleSubmit = (e) => {
+                e.preventDefault();
+                const newList = [...currentList];
+                
+                if (editingId) {
+                    const idx = newList.findIndex(c => c.id === editingId);
+                    if (idx !== -1) newList[idx] = { ...newList[idx], ...form };
+                } else {
+                    newList.push({ 
+                        id: form.name.toLowerCase().replace(/\s+/g, '_') + '_' + Date.now(), 
+                        ...form 
+                    });
+                }
+
+                onUpdate({ ...categories, [activeTab]: newList });
+                setEditingId(null);
+                setForm({ name: '', icon: ICON_OPTIONS[0], color: COLOR_OPTIONS[0].val });
+            };
+
+            const handleEdit = (cat) => {
+                setEditingId(cat.id);
+                setForm({ name: cat.name, icon: cat.icon, color: cat.color });
+                setConfirmDeleteId(null);
+            };
+
+            const handleDeleteClick = (id) => {
+                if (confirmDeleteId === id) {
+                    const newList = currentList.filter(c => c.id !== id);
+                    onUpdate({ ...categories, [activeTab]: newList });
+                    setConfirmDeleteId(null);
+                } else {
+                    setConfirmDeleteId(id);
+                }
+            };
+
+            return (
+                <Card title="Manage Categories" icon="fa-tags" color="bg-indigo-100 text-indigo-500">
+                    <div className="flex gap-2 mb-6 bg-slate-100 p-1 rounded-xl">
+                        <button onClick={() => { setActiveTab('expense'); setEditingId(null); }} className={`flex-1 py-2 text-sm font-bold rounded-lg transition ${activeTab === 'expense' ? 'bg-white shadow text-indigo-600' : 'text-slate-500'}`}>Expenses</button>
+                        <button onClick={() => { setActiveTab('income'); setEditingId(null); }} className={`flex-1 py-2 text-sm font-bold rounded-lg transition ${activeTab === 'income' ? 'bg-white shadow text-emerald-600' : 'text-slate-500'}`}>Income</button>
+                    </div>
+
+                    {/* Editor Form */}
+                    <form onSubmit={handleSubmit} className="bg-slate-50 p-4 rounded-2xl border border-slate-200 mb-6">
+                        <h4 className="text-xs font-bold text-slate-400 uppercase mb-3">{editingId ? 'Edit Category' : 'New Category'}</h4>
+                        <div className="grid gap-4">
+                            <div>
+                                <label className="block text-xs font-bold text-slate-500 mb-1">Name</label>
+                                <input required value={form.name} onChange={e => setForm({...form, name: e.target.value})} className="w-full p-2 rounded-lg border border-slate-200" placeholder="e.g. Coffee" />
+                            </div>
+                            <div className="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-500 mb-1">Icon</label>
+                                    <div className="grid grid-cols-5 gap-1 h-24 overflow-y-auto p-1 border border-slate-200 rounded-lg bg-white">
+                                        {ICON_OPTIONS.map(icon => (
+                                            <button type="button" key={icon} onClick={() => setForm({...form, icon})} className={`p-2 rounded hover:bg-slate-100 ${form.icon === icon ? 'bg-blue-100 text-blue-600 ring-1 ring-blue-400' : 'text-slate-400'}`}>
+                                                <Icon name={icon} />
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-500 mb-1">Color</label>
+                                    <div className="grid grid-cols-2 gap-1 h-24 overflow-y-auto p-1 border border-slate-200 rounded-lg bg-white">
+                                        {COLOR_OPTIONS.map(opt => (
+                                            <button type="button" key={opt.label} onClick={() => setForm({...form, color: opt.val})} className={`p-1.5 text-xs rounded text-left px-2 truncate ${form.color === opt.val ? 'ring-2 ring-slate-400 font-bold' : ''} ${opt.val}`}>
+                                                {opt.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="flex gap-2 mt-4">
+                            {editingId && <Button type="button" variant="secondary" onClick={() => { setEditingId(null); setForm({ name: '', icon: ICON_OPTIONS[0], color: COLOR_OPTIONS[0].val }); }} className="flex-1">Cancel</Button>}
+                            <Button className="flex-1">{editingId ? 'Update' : 'Add'}</Button>
+                        </div>
+                    </form>
+
+                    {/* List */}
+                    <div className="space-y-2 max-h-60 overflow-y-auto">
+                        {currentList.map(cat => (
+                            <div key={cat.id} className="flex items-center justify-between p-3 bg-white border border-slate-100 rounded-xl hover:border-blue-200 transition group">
+                                <div className="flex items-center gap-3">
+                                    <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs ${cat.color}`}>
+                                        <Icon name={cat.icon} />
+                                    </div>
+                                    <span className="font-bold text-slate-700 text-sm">{cat.name}</span>
+                                </div>
+                                <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity items-center">
+                                    <button onClick={() => handleEdit(cat)} className="text-slate-400 hover:text-blue-500"><Icon name="fa-pen" /></button>
+                                    <button 
+                                        onClick={() => handleDeleteClick(cat.id)} 
+                                        className={`text-xs ${confirmDeleteId === cat.id ? 'text-red-500 font-bold' : 'text-slate-400 hover:text-red-500'}`}
+                                    >
+                                        {confirmDeleteId === cat.id ? 'Sure?' : <Icon name="fa-trash" />}
+                                    </button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </Card>
+            );
+        };
+
+        const Settings = ({ settings, onSave, onExport, onRestore, categories, onUpdateCategories }) => {
+            const [localSettings, setLocalSettings] = React.useState(settings);
+            const [pendingRestore, setPendingRestore] = React.useState(null);
+            
+            // Cloud Config State
+            const [cloudConfigStr, setCloudConfigStr] = React.useState('');
+            const [cloudFamilyId, setCloudFamilyId] = React.useState('');
+            
+            const handleCategoryLimitChange = (catId, val) => {
+                setLocalSettings({
+                    ...localSettings,
+                    categoryLimits: {
+                        ...localSettings.categoryLimits,
+                        [catId]: Number(val)
+                    }
+                });
+            };
+
+            const handleFileRestore = (e) => {
+                const file = e.target.files[0];
+                if(!file) return;
+
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    try {
+                        const data = JSON.parse(event.target.result);
+                        setPendingRestore(data);
+                    } catch(err) {
+                        alert("Invalid backup file!");
+                    }
+                };
+                reader.readAsText(file);
+            };
+
+            const handleConnectCloud = () => {
+                try {
+                    let config = null;
+                    let cleanStr = cloudConfigStr.trim();
+                    
+                    // Remove variable declaration if present (const firebaseConfig = ...)
+                    // We split by '=' and take the last part to handle let/const/var
+                    if (cleanStr.includes("=")) {
+                        cleanStr = cleanStr.split("=").pop().trim();
+                    }
+                    // Remove trailing semicolon
+                    if (cleanStr.endsWith(";")) {
+                        cleanStr = cleanStr.slice(0, -1).trim();
+                    }
+                    
+                    try {
+                        // First try strict JSON parse
+                        config = JSON.parse(cleanStr);
+                    } catch (jsonErr) {
+                        // Fallback: Try to parse as JavaScript Object (handles unquoted keys)
+                        // This is safe here as it runs on client side with user input
+                        try {
+                            config = new Function("return " + cleanStr)();
+                        } catch (e) {
+                            throw new Error("Parse failed");
+                        }
+                    }
+                    
+                    if (config && cloudFamilyId) {
+                        const success = CloudService.init(config, cloudFamilyId);
+                        if (success) {
+                            // Save to local settings so we remember for next time
+                            const newSettings = { 
+                                ...localSettings, 
+                                cloudConfig: config, 
+                                cloudFamilyId: cloudFamilyId 
+                            };
+                            onSave(newSettings);
+                            // Force reload to trigger sync logic in App
+                            window.location.reload(); 
+                        } else {
+                            alert("Could not connect. Check console for errors.");
+                        }
+                    } else {
+                         alert("Please enter both Family ID and Configuration.");
+                    }
+                } catch (e) {
+                    alert("Invalid Configuration format. Please copy the code exactly as it appears in Firebase.");
+                    console.error(e);
+                }
+            };
+
+            return (
+                <div className="space-y-6">
+                    {/* Cloud Sync Section */}
+                    <Card title="Cloud Sync" icon="fa-cloud" color="bg-blue-100 text-blue-600">
+                        {CloudService.isConnected ? (
+                            <div className="bg-green-50 p-4 rounded-xl border border-green-200 text-center">
+                                <Icon name="fa-check-circle" className="text-3xl text-green-500 mb-2" />
+                                <h4 className="font-bold text-green-700">Connected to Cloud</h4>
+                                <p className="text-xs text-green-600">Family ID: {CloudService.familyId}</p>
+                                <p className="text-xs text-slate-400 mt-2">Data is syncing automatically.</p>
+                            </div>
+                        ) : (
+                            <div className="space-y-4">
+                                <p className="text-sm text-slate-500">Sync data between devices using Google Firebase.</p>
+                                
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-500 mb-1">Family ID (Secret Password)</label>
+                                    <input 
+                                        type="text" 
+                                        value={cloudFamilyId}
+                                        onChange={e => setCloudFamilyId(e.target.value)}
+                                        className="w-full p-2 text-sm rounded-lg border border-slate-200" 
+                                        placeholder="e.g. CohenFamily123" 
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-500 mb-1">Firebase Configuration</label>
+                                    <textarea 
+                                        rows="5"
+                                        value={cloudConfigStr}
+                                        onChange={e => setCloudConfigStr(e.target.value)}
+                                        className="w-full p-2 text-xs rounded-lg border border-slate-200 font-mono" 
+                                        placeholder='Paste the full "const firebaseConfig = { ... };" here' 
+                                    />
+                                    <a href="https://console.firebase.google.com/" target="_blank" className="text-xs text-blue-500 hover:underline block mt-1">Get keys from Firebase Console</a>
+                                </div>
+
+                                <Button onClick={handleConnectCloud} className="w-full text-sm">Connect & Sync</Button>
+                            </div>
+                        )}
+                    </Card>
+
+                    <Card title="General Settings" icon="fa-cog">
+                        <div className="space-y-4">
+                            <div>
+                                <label className="block text-sm font-bold text-slate-600 mb-1">Total Monthly Budget Limit (₪)</label>
+                                <input 
+                                    type="number" 
+                                    value={localSettings.budgetLimit} 
+                                    onChange={e => setLocalSettings({...localSettings, budgetLimit: Number(e.target.value)})}
+                                    className="w-full p-3 rounded-xl bg-slate-50 border border-slate-200"
+                                />
+                            </div>
+                            <Button onClick={() => onSave(localSettings)} className="w-full">Save Changes</Button>
+                        </div>
+                    </Card>
+
+                    <CategoryManager categories={categories} onUpdate={onUpdateCategories} />
+
+                    <Card title="Category Limits" icon="fa-chart-bar" color="bg-purple-100 text-purple-500">
+                        <p className="text-sm text-slate-400 mb-4">Set specific spending limits for each category to see warning bars on dashboard.</p>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {categories.expense.map(cat => (
+                                <div key={cat.id} className="flex items-center gap-3">
+                                    <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs ${cat.color}`}>
+                                        <Icon name={cat.icon} />
+                                    </div>
+                                    <div className="flex-1">
+                                        <label className="text-xs font-bold text-slate-500 block">{cat.name}</label>
+                                        <input 
+                                            type="number" 
+                                            placeholder="No Limit"
+                                            value={localSettings.categoryLimits?.[cat.id] || ''}
+                                            onChange={e => handleCategoryLimitChange(cat.id, e.target.value)}
+                                            className="w-full p-2 text-sm rounded-lg bg-slate-50 border border-slate-200"
+                                        />
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                        <div className="mt-4">
+                             <Button onClick={() => onSave(localSettings)} variant="secondary" className="w-full text-sm">Update Category Limits</Button>
+                        </div>
+                    </Card>
+
+                    <Card title="Backup & Restore Data" icon="fa-database" color="bg-gray-100 text-gray-500">
+                        <div className="grid gap-4">
+                            <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200">
+                                <div>
+                                    <h4 className="font-bold text-slate-700">Backup</h4>
+                                    <p className="text-xs text-slate-400">Save all your data to a JSON file.</p>
+                                </div>
+                                <Button onClick={() => ExportService.toJSON()} variant="secondary" className="text-xs py-2">
+                                    <Icon name="fa-download" /> Download Backup
+                                </Button>
+                            </div>
+
+                            {pendingRestore ? (
+                                <div className="p-4 bg-orange-50 border border-orange-200 rounded-xl text-center">
+                                    <p className="font-bold text-orange-700 mb-2">Ready to restore data?</p>
+                                    <p className="text-xs text-orange-600 mb-4">This will overwrite your current data.</p>
+                                    <div className="flex gap-2 justify-center">
+                                        <button onClick={() => setPendingRestore(null)} className="px-4 py-2 text-xs font-bold text-slate-500 bg-white rounded-lg border">Cancel</button>
+                                        <button onClick={() => { onRestore(pendingRestore); setPendingRestore(null); }} className="px-4 py-2 text-xs font-bold text-white bg-orange-500 rounded-lg shadow-sm">Confirm Restore</button>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200">
+                                    <div>
+                                        <h4 className="font-bold text-slate-700">Restore</h4>
+                                        <p className="text-xs text-slate-400">Load data from a backup file.</p>
+                                    </div>
+                                    <div className="relative overflow-hidden">
+                                        <Button variant="secondary" className="text-xs py-2 pointer-events-none">
+                                            <Icon name="fa-upload" /> Upload File
+                                        </Button>
+                                        <input 
+                                            type="file" 
+                                            accept=".json"
+                                            onChange={handleFileRestore}
+                                            className="absolute top-0 left-0 w-full h-full opacity-0 cursor-pointer"
+                                        />
+                                    </div>
+                                </div>
+                            )}
+                            
+                             <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200">
+                                <div>
+                                    <h4 className="font-bold text-slate-700">Export for Excel</h4>
+                                    <p className="text-xs text-slate-400">Download CSV spreadsheet.</p>
+                                </div>
+                                <Button onClick={onExport} variant="secondary" className="text-xs py-2">
+                                    <Icon name="fa-table" /> Export CSV
+                                </Button>
+                            </div>
+                        </div>
+                    </Card>
+                </div>
+            );
+        };
+
+        // --- Main App ---
+
+        const App = () => {
+            const [view, setView] = React.useState('dashboard'); // dashboard | transactions | recurring | goals | settings | calendar | maaser
+            const [transactions, setTransactions] = React.useState([]);
+            const [recurring, setRecurring] = React.useState([]);
+            const [goals, setGoals] = React.useState([]);
+            const [settings, setSettings] = React.useState({ budgetLimit: 10000, categoryLimits: {}, cloudConfig: null });
+            const [categories, setCategories] = React.useState({ expense: [], income: [] });
+            const [showQuickAdd, setShowQuickAdd] = React.useState(false);
+            const [transactionToEdit, setTransactionToEdit] = React.useState(null); 
+            
+            // Initialization
+            React.useEffect(() => {
+                loadData();
+            }, []);
+
+            const loadData = () => {
+                // 1. Load Settings first to check for Cloud Config
+                const loadedSettings = StorageService.getSettings();
+                setSettings(loadedSettings);
+
+                // 2. If Cloud Config exists, try to connect
+                if (loadedSettings.cloudConfig && loadedSettings.cloudFamilyId) {
+                    const connected = CloudService.init(loadedSettings.cloudConfig, loadedSettings.cloudFamilyId);
+                    if (connected) {
+                        // Subscribe to live data
+                        CloudService.subscribe((data) => {
+                            if (data) {
+                                if(data.transactions) setTransactions(data.transactions);
+                                if(data.recurring) setRecurring(data.recurring);
+                                if(data.goals) setGoals(data.goals);
+                                if(data.categories) setCategories(data.categories);
+                                if(data.settings) setSettings(prev => ({ ...prev, ...data.settings })); // merge settings
+                                
+                                // Also update local storage for offline backup
+                                StorageService.restoreData(data);
+                            }
+                        });
+                        // Run recurring check on the newly fetched data
+                        return; // Stop here, let the subscription handle data loading
+                    }
+                }
+
+                // 3. Fallback to Local Storage if no cloud or cloud failed
+                const loadedTrans = StorageService.getLocal('bayit_transactions');
+                const loadedRecur = StorageService.getLocal('bayit_recurring');
+                const loadedGoals = StorageService.getLocal('bayit_goals');
+                const loadedCats = StorageService.getCategories();
+
+                setGoals(loadedGoals);
+                setCategories(loadedCats);
+                
+                // Check and process recurring items
+                const { updatedItems, newTransactions } = RecurringService.processDueItems(loadedRecur);
+                
+                if (newTransactions.length > 0) {
+                    const mergedTrans = [...newTransactions, ...loadedTrans]; 
+                    setTransactions(mergedTrans);
+                    setRecurring(updatedItems);
+                    StorageService.setLocal('bayit_transactions', mergedTrans);
+                    StorageService.setLocal('bayit_recurring', updatedItems);
+                } else {
+                    setTransactions(loadedTrans);
+                    setRecurring(loadedRecur);
+                }
+            };
+
+            // Generic Save Wrapper to handle both Local and Cloud
+            const saveAll = (newTrans, newRecur, newGoals, newCats, newSettings) => {
+                // Update State if provided
+                if(newTrans) setTransactions(newTrans);
+                if(newRecur) setRecurring(newRecur);
+                if(newGoals) setGoals(newGoals);
+                if(newCats) setCategories(newCats);
+                if(newSettings) setSettings(newSettings);
+
+                // Use current state if new value not provided
+                const dataToSave = {
+                    transactions: newTrans || transactions,
+                    recurring: newRecur || recurring,
+                    goals: newGoals || goals,
+                    categories: newCats || categories,
+                    settings: newSettings || settings
+                };
+
+                // Save Local
+                StorageService.restoreData(dataToSave);
+
+                // Save Cloud
+                CloudService.save(dataToSave);
+            };
+
+            // Handlers
+            const addTransaction = (t) => {
+                const newT = [t, ...transactions];
+                saveAll(newT, null, null, null, null);
+            };
+
+            const handleDeleteTransaction = (id) => {
+                const newT = transactions.filter(t => t.id !== id);
+                saveAll(newT, null, null, null, null);
+                if (transactionToEdit && transactionToEdit.id === id) {
+                    setTransactionToEdit(null);
+                    setShowQuickAdd(false);
+                }
+            };
+
+            const handleEditTransaction = (t) => {
+                setTransactionToEdit(t);
+                if (view === 'dashboard') {
+                    setShowQuickAdd(true);
+                } else if (view !== 'transactions') {
+                    setView('transactions');
+                }
+            };
+
+            const updateTransaction = (updatedTx) => {
+                const newT = transactions.map(t => t.id === updatedTx.id ? updatedTx : t);
+                saveAll(newT, null, null, null, null);
+                setTransactionToEdit(null);
+                setShowQuickAdd(false);
+            };
+
+            // New Atomic Handler for Maaser
+            const payMaaser = (expenseTx, incomeTx) => {
+                // 1. Mark income as paid
+                const updatedList = transactions.map(t => 
+                    t.id === incomeTx.id ? { ...t, maaserStatus: 'paid' } : t
+                );
+                // 2. Add expense at the top
+                const finalList = [expenseTx, ...updatedList];
+                
+                setTransactions(finalList);
+                StorageService.setLocal('bayit_transactions', finalList);
+            };
+
+            const addRecurring = (item) => {
+                const newR = [...recurring, item];
+                // Check due items immediately on add
+                const { updatedItems, newTransactions } = RecurringService.processDueItems(newR);
+                if (newTransactions.length > 0) {
+                     const mergedTrans = [...newTransactions, ...transactions];
+                     saveAll(mergedTrans, updatedItems, null, null, null);
+                } else {
+                     saveAll(null, newR, null, null, null);
+                }
+            };
+
+            const deleteRecurring = (id) => {
+                const newR = recurring.filter(i => i.id !== id);
+                saveAll(null, newR, null, null, null);
+            };
+
+            const updateGoals = (newGoals) => {
+                saveAll(null, null, newGoals, null, null);
+            };
+
+            const updateCategories = (newCats) => {
+                saveAll(null, null, null, newCats, null);
+            };
+
+            const saveSettings = (newSettings) => {
+                saveAll(null, null, null, null, newSettings);
+            };
+
+            const handleExport = () => {
+                ExportService.toCSV(transactions);
+            };
+            
+            const handleRestore = (data) => {
+                saveAll(data.transactions, data.recurring, data.goals, data.categories, data.settings);
+            };
+
+            const Views = {
+                dashboard: (
+                    <div className="space-y-6 animate-fade-in">
+                         <div className="flex justify-between items-center px-1">
+                             <h2 className="text-xl font-bold text-slate-700">Dashboard</h2>
+                             <button 
+                                onClick={() => {
+                                    if(showQuickAdd) {
+                                        setShowQuickAdd(false);
+                                        setTransactionToEdit(null);
+                                    } else {
+                                        setShowQuickAdd(true);
+                                    }
+                                }} 
+                                className={`flex items-center gap-2 px-4 py-2 rounded-xl font-bold transition shadow-sm ${showQuickAdd ? 'bg-slate-100 text-slate-500' : 'bg-blue-600 text-white shadow-blue-200'}`}
+                             >
+                                <Icon name={showQuickAdd ? "fa-times" : "fa-plus"} />
+                                {showQuickAdd ? 'Close' : 'Add New'}
+                             </button>
+                        </div>
+
+                        {showQuickAdd && (
+                            <div className="max-w-2xl mx-auto animate-fade-in">
+                                <TransactionForm 
+                                    onAdd={(t) => { 
+                                        addTransaction(t); 
+                                        setShowQuickAdd(false); 
+                                    }}
+                                    onUpdate={updateTransaction}
+                                    goals={goals} 
+                                    onUpdateGoals={updateGoals} 
+                                    categories={categories}
+                                    transactionToEdit={transactionToEdit}
+                                    onCancelEdit={() => {
+                                        setTransactionToEdit(null);
+                                        setShowQuickAdd(false);
+                                    }}
+                                />
+                            </div>
+                        )}
+
+                        <Dashboard transactions={transactions} budgetLimit={settings.budgetLimit} categoryLimits={settings.categoryLimits} categories={categories} />
+                        <div className="grid md:grid-cols-2 gap-6">
+                            <TransactionList 
+                                transactions={transactions.slice(0, 5)} 
+                                categories={categories} 
+                                onEdit={handleEditTransaction}
+                                onDelete={handleDeleteTransaction}
+                            />
+                        </div>
+                    </div>
+                ),
+                calendar: (
+                     <CalendarView transactions={transactions} />
+                ),
+                transactions: (
+                    <div className="grid md:grid-cols-2 gap-6 max-w-5xl mx-auto">
+                        <div>
+                            <TransactionForm 
+                                onAdd={addTransaction} 
+                                onUpdate={updateTransaction}
+                                goals={goals} 
+                                onUpdateGoals={updateGoals} 
+                                categories={categories} 
+                                transactionToEdit={transactionToEdit}
+                                onCancelEdit={() => setTransactionToEdit(null)}
+                            />
+                        </div>
+                        <div>
+                            <TransactionList 
+                                transactions={transactions} 
+                                categories={categories} 
+                                onEdit={handleEditTransaction}
+                                onDelete={handleDeleteTransaction}
+                            />
+                        </div>
+                    </div>
+                ),
+                recurring: (
+                    <RecurringManager recurring={recurring} onAdd={addRecurring} onDelete={deleteRecurring} categories={categories} />
+                ),
+                maaser: (
+                    <MaaserManager transactions={transactions} onPayMaaser={payMaaser} onUpdateTransaction={updateTransaction} />
+                ),
+                goals: (
+                    <div className="max-w-4xl mx-auto">
+                        <SavingsGoals goals={goals} onUpdate={updateGoals} onAddTransaction={addTransaction} />
+                    </div>
+                ),
+                settings: (
+                    <div className="max-w-xl mx-auto">
+                        <Settings 
+                            settings={settings} 
+                            onSave={saveSettings} 
+                            onExport={handleExport} 
+                            onRestore={handleRestore}
+                            categories={categories} 
+                            onUpdateCategories={updateCategories}
+                        />
+                    </div>
+                )
+            };
+
+            const NavItem = ({ id, icon, label }) => (
+                <button 
+                    onClick={() => {
+                        setView(id);
+                        if(id !== 'transactions' && id !== 'dashboard') {
+                            setTransactionToEdit(null);
+                            setShowQuickAdd(false);
+                        }
+                    }}
+                    className={`flex flex-col items-center gap-1 p-2 rounded-xl transition w-20 ${view === id ? 'text-blue-600 bg-blue-50' : 'text-slate-400 hover:text-slate-600'}`}
+                >
+                    <Icon name={icon} className="text-xl" />
+                    <span className="text-[10px] font-bold uppercase tracking-wide">{label}</span>
+                </button>
+            );
+
+            return (
+                <div className="flex flex-col h-screen max-w-7xl mx-auto bg-white/50 backdrop-blur-xl shadow-2xl overflow-hidden md:my-8 md:rounded-[40px] md:h-[90vh] md:border-4 md:border-white">
+                    {/* Header */}
+                    <header className="px-8 py-6 flex justify-between items-center bg-white/80 sticky top-0 z-10 backdrop-blur-md">
+                        <div className="flex items-center gap-3">
+                            <div className="bg-gradient-to-tr from-blue-500 to-indigo-600 text-white w-10 h-10 rounded-xl flex items-center justify-center shadow-lg shadow-blue-200">
+                                <Icon name="fa-home" />
+                            </div>
+                            <h1 className="text-2xl font-extrabold text-slate-800 tracking-tight">Bayit Budget</h1>
+                        </div>
+                        <div className="text-right hidden md:block">
+                            <p className="text-xs font-bold text-slate-400 uppercase">Current User</p>
+                            <p className="font-bold text-slate-700">Family Admin</p>
+                        </div>
+                    </header>
+
+                    {/* Content Area */}
+                    <main className="flex-1 overflow-y-auto p-4 md:p-8">
+                        {Views[view] || Views['dashboard']} 
+                    </main>
+
+                    {/* Bottom Navigation (Mobile style) */}
+                    <nav className="bg-white px-6 py-3 shadow-[0_-5px_20px_rgba(0,0,0,0.05)] flex justify-around items-center md:hidden">
+                         <NavItem id="dashboard" icon="fa-chart-pie" label="Home" />
+                         <NavItem id="transactions" icon="fa-wallet" label="Wallet" />
+                         <NavItem id="maaser" icon="fa-hand-holding-heart" label="Maaser" />
+                         <NavItem id="recurring" icon="fa-calendar-check" label="Bills" />
+                         <NavItem id="goals" icon="fa-piggy-bank" label="Goals" />
+                         <NavItem id="settings" icon="fa-sliders" label="Config" />
+                    </nav>
+
+                     {/* Sidebar Navigation (Desktop) */}
+                    <div className="hidden md:flex flex-col absolute left-0 top-0 bottom-0 w-24 pt-28 items-center gap-4 border-r border-slate-100 bg-white/50">
+                        <NavItem id="dashboard" icon="fa-chart-pie" label="Home" />
+                        <NavItem id="calendar" icon="fa-calendar-alt" label="Cal" />
+                        <NavItem id="transactions" icon="fa-wallet" label="Wallet" />
+                        <NavItem id="maaser" icon="fa-hand-holding-heart" label="Maaser" />
+                        <NavItem id="recurring" icon="fa-calendar-check" label="Bills" />
+                        <NavItem id="goals" icon="fa-piggy-bank" label="Goals" />
+                        <NavItem id="settings" icon="fa-sliders" label="Config" />
+                    </div>
+
+                    {/* Content Padder for Desktop Sidebar */}
+                    <style>{`
+                        @media (min-width: 768px) {
+                            main { margin-left: 6rem; }
+                            header { padding-left: 8rem; }
+                        }
+                    `}</style>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+
+    </script>
+</body>
+</html>
